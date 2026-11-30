@@ -134,6 +134,16 @@
   .fine { color: var(--muted); font-size: .9rem; margin-top: 14px; max-width: 64ch; }
   code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; background: var(--track); padding: 1px 6px; border-radius: 6px; }
 
+  .mine { display: flex; flex-direction: column; gap: 14px; }
+  .minehead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+  .card { border: 1px solid var(--line); background: var(--surface); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .card h3 { font-family: var(--display); font-size: 1.2rem; font-weight: 700; font-stretch: 85%; margin: 0; overflow-wrap: anywhere; }
+  .card .big { font-family: var(--display); font-weight: 700; font-stretch: 80%; font-size: 2.4rem; line-height: 1; font-variant-numeric: tabular-nums; }
+  .card .big small { font-size: .95rem; color: var(--muted); font-family: var(--body); font-stretch: 100%; font-weight: 500; }
+  .card .when { color: var(--muted); font-size: .88rem; }
+  .card .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .card .acts .btn { padding: 6px 12px; font-size: .88rem; }
   @keyframes roll { from { transform: translateY(-.22em); opacity: .25; } }
   @media (max-width: 860px) {
     .grid2 { grid-template-columns: minmax(0, 1fr); gap: 28px; }
@@ -174,6 +184,15 @@
   <section class="intro">
     <h1>Make a countdown clock for Notion</h1>
     <p>Fill in the details, copy the link, then paste it into Notion with <code>/embed</code>. Each clock gets its own link and a transparent background.</p>
+  </section>
+
+  <section class="mine" aria-labelledby="mine-h">
+    <div class="minehead">
+      <h2 id="mine-h">Your clocks</h2>
+      <button class="btn small" id="mine-all" type="button" disabled>Copy link for all clocks</button>
+    </div>
+    <p class="note" id="mine-note" role="status">Loading your clocks from Notion...</p>
+    <div class="cards" id="mine-cards"></div>
   </section>
 
   <section class="grid2" aria-label="Clock settings and preview">
@@ -516,6 +535,42 @@
       } else { fallback(); }
     });
     render();
+
+    /* ---------- your clocks: every row with Clock ticked in the Notion database ---------- */
+    var DB = '427bda47184181bfa917cb9934859d45', rows = [];
+    function qs(o) { var p = new URLSearchParams(); Object.keys(o).forEach(function (k) { p.set(k, o[k]); }); return p.toString(); }
+    function linkFor(id) { return base + '?' + qs(id ? { page: id, mode: st.mode, theme: st.theme } : { db: DB, mode: st.mode, theme: st.theme }); }
+    function copyText(text, btn, label) {
+      function done() { var o = btn.textContent; btn.textContent = label || 'Copied'; setTimeout(function () { btn.textContent = o; }, 1600); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { $('mine-note').textContent = 'Copy blocked. Open the clock and copy the address from the bar.'; });
+      else $('mine-note').textContent = 'Copy blocked. Open the clock and copy the address from the bar.';
+    }
+    function daysLeft(end) { return Math.ceil((dayMs(end.slice(0, 10)) - Date.now()) / DAY); }
+    function drawCards() {
+      var box = $('mine-cards'); box.textContent = '';
+      rows.forEach(function (c) {
+        var d = daysLeft(c.end), card = document.createElement('div'); card.className = 'card';
+        var h = document.createElement('h3'); h.textContent = c.name || 'Untitled clock'; card.appendChild(h);
+        var big = document.createElement('div'); big.className = 'big';
+        big.innerHTML = d > 0 ? d + ' <small>' + (d === 1 ? 'day left' : 'days left') + '</small>' : 'Finished'; card.appendChild(big);
+        var w = document.createElement('div'); w.className = 'when'; w.textContent = fmt(dayMs(c.start.slice(0, 10))) + ' to ' + fmt(dayMs(c.end.slice(0, 10))); card.appendChild(w);
+        var a = document.createElement('div'); a.className = 'acts';
+        var cp = document.createElement('button'); cp.type = 'button'; cp.className = 'btn'; cp.textContent = 'Copy link';
+        cp.addEventListener('click', function () { copyText(linkFor(c.id), cp); });
+        var op = document.createElement('a'); op.className = 'btn'; op.textContent = 'Open'; op.target = '_blank'; op.rel = 'noopener'; op.style.textDecoration = 'none'; op.style.color = 'inherit';
+        op.addEventListener('click', function () { op.href = linkFor(c.id); });
+        op.href = linkFor(c.id);
+        a.appendChild(cp); a.appendChild(op); card.appendChild(a); box.appendChild(card);
+      });
+    }
+    fetch('/api/clock?db=' + DB).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
+      if (!x.ok) { $('mine-note').textContent = (x.j && x.j.error) || 'Could not read your clocks from Notion.'; return; }
+      rows = x.j.clocks || [];
+      $('mine-note').textContent = rows.length ? rows.length + (rows.length === 1 ? ' clock' : ' clocks') + ' with Clock ticked in Notion. Links use the days or months and text colour chosen below.' : 'No rows with Clock ticked yet. Tick Clock on a row in Notion and add its Start Date and End Date.';
+      drawCards();
+      $('mine-all').disabled = !rows.length;
+      $('mine-all').addEventListener('click', function () { copyText(linkFor(''), $('mine-all')); });
+    }, function () { $('mine-note').textContent = 'Could not reach Notion. Try reloading.'; });
   }
 
   if (document.documentElement.classList.contains('is-widget')) startWidget(); else startMaker();
