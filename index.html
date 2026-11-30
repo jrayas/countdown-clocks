@@ -13,7 +13,7 @@
   try {
     var q = new URLSearchParams(location.search);
     var ok = function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(q.get(k) || ''); };
-    var w = (ok('start') && ok('end')) || q.has('widget');
+    var w = (ok('start') && ok('end')) || q.has('widget') || q.has('page');
     var r = document.documentElement;
     if (w) {
       r.classList.add('is-widget');
@@ -176,6 +176,11 @@
   <section class="grid2" aria-label="Clock settings and preview">
     <form class="form" id="m-form" novalidate>
       <div class="field">
+        <label for="m-page">Notion page link (optional)</label>
+        <input id="m-page" type="text" autocomplete="off" placeholder="Paste a link to a row in your database">
+        <span class="hint">Reads the name, Start Date and End Date from Notion, so the clock follows your edits. Leave empty to type the details below.</span>
+      </div>
+      <div class="field">
         <label for="m-name">Name</label>
         <input id="m-name" type="text" maxlength="60" autocomplete="off" placeholder="Summer holiday">
       </div>
@@ -313,12 +318,29 @@
 
   /* ---------- embed view ---------- */
   function startWidget() {
+    var mode = q.get('mode') === 'months' ? 'months' : 'days';
+    var pid = (q.get('page') || '').replace(/-/g, '');
+    /* ?page=<Notion page id>: read name and dates live from Notion through /api/clock. */
+    if (/^[0-9a-f]{32}$/i.test(pid)) {
+      $('readout').hidden = true; $('barwrap').hidden = true;
+      $('status').textContent = 'Loading from Notion...';
+      fetch('/api/clock?page=' + pid).then(function (r) {
+        return r.json().then(function (j) { return { ok: r.ok, j: j }; });
+      }).then(function (x) {
+        if (!x.ok || !x.j.start || !x.j.end) { $('status').textContent = (x.j && x.j.error) || 'Could not read the dates from Notion.'; return; }
+        $('readout').hidden = false; $('barwrap').hidden = false; $('status').textContent = '';
+        runWidget({ name: String(x.j.name || '').slice(0, 60), start: String(x.j.start).slice(0, 10), end: String(x.j.end).slice(0, 10), done: (q.get('done') || 'Countdown complete').slice(0, 40) }, mode);
+      }, function () { $('status').textContent = 'Could not reach Notion. Try reloading.'; });
+      return;
+    }
     var hasDates = DATE_RE.test(q.get('start') || '') && DATE_RE.test(q.get('end') || '');
     /* Older embeds use ?widget=1 with no dates and show the New Year 2027 clock. */
     var cfg = hasDates
       ? { name: (q.get('name') || '').slice(0, 60), start: q.get('start'), end: q.get('end'), done: (q.get('done') || 'Countdown complete').slice(0, 40) }
       : { name: 'New Year 2027', start: '2026-11-29', end: '2027-01-01', done: 'Happy New Year' };
-    var mode = q.get('mode') === 'months' ? 'months' : 'days';
+    runWidget(cfg, mode);
+  }
+  function runWidget(cfg, mode) {
     var startT = dayMs(cfg.start), endT = dayMs(cfg.end);
     var title = $('w-title');
     title.textContent = cfg.name; title.hidden = !cfg.name;
@@ -381,8 +403,9 @@
       name: 'New Year ' + nextYear,
       start: today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate()),
       end: nextYear + '-01-01',
-      mode: 'days', theme: 'auto', bg: 'light'
+      mode: 'days', theme: 'auto', bg: 'light', page: ''
     };
+    function pageId(v) { var m = String(v || '').replace(/-/g, '').match(/[0-9a-f]{32}/i); return m ? m[0].toLowerCase() : ''; }
     var base = location.href.split('#')[0].split('?')[0];
     var nameIn = $('m-name'), startIn = $('m-start'), endIn = $('m-end');
     var frame = $('m-frame'), stage = $('stage'), linkIn = $('m-link'), copyBtn = $('m-copy');
@@ -390,6 +413,11 @@
 
     function params(extra) {
       var p = new URLSearchParams();
+      if (pageId(st.page)) {
+        p.set('page', pageId(st.page)); p.set('mode', st.mode); p.set('theme', st.theme);
+        if (extra) p.set(extra, String(Date.now()));
+        return p.toString();
+      }
       if (st.name.trim()) p.set('name', st.name.trim());
       p.set('start', st.start); p.set('end', st.end);
       p.set('mode', st.mode); p.set('theme', st.theme);
@@ -397,6 +425,7 @@
       return p.toString();
     }
     function problem() {
+      if (st.page.trim()) return pageId(st.page) ? '' : 'That does not look like a Notion page link. Open the row in Notion, choose Copy link, and paste it here.';
       if (!DATE_RE.test(st.start) || !DATE_RE.test(st.end)) return 'Choose both a start date and an end date.';
       if (dayMs(st.end) <= dayMs(st.start)) return 'The end date must be after the start date.';
       return '';
@@ -425,6 +454,7 @@
       });
     }
     wireSeg('seg-mode', 'mode'); wireSeg('seg-theme', 'theme'); wireSeg('seg-bg', 'bg');
+    $('m-page').addEventListener('input', function () { st.page = $('m-page').value; $('m-note').textContent = ''; render(); });
     nameIn.addEventListener('input', function () { st.name = nameIn.value; $('m-note').textContent = ''; render(); });
     startIn.addEventListener('input', function () { st.start = startIn.value; $('m-note').textContent = ''; render(); });
     endIn.addEventListener('input', function () { st.end = endIn.value; $('m-note').textContent = ''; render(); });
