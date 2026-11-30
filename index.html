@@ -7,8 +7,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Instrument+Sans:wght@400;500;600&display=swap">
+<script>
+/* Decide the view and theme before first paint. A link with a start and end date (or ?widget) shows only the timer. */
+(function () {
+  try {
+    var q = new URLSearchParams(location.search);
+    var ok = function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(q.get(k) || ''); };
+    var w = (ok('start') && ok('end')) || q.has('widget');
+    var r = document.documentElement;
+    if (w) {
+      r.classList.add('is-widget');
+      var t = q.get('theme');
+      if (t === 'light' || t === 'dark') r.setAttribute('data-theme', t);
+    }
+  } catch (e) {}
+})();
+</script>
 <style>
-  /* Layout: one wide digital timer panel on top (title, mode switch, big digits, progress), then clock cards, an explainer and an add form. */
+  /* Layout: a link maker (form on the left, live preview on the right, link below) and a bare, transparent timer view for embeds. */
   :root {
     --bg: #F2F3F9;
     --surface: #FFFFFF;
@@ -20,6 +36,7 @@
     --pink: #E01F5A;
     --display: "Bricolage Grotesque", "Arial Narrow", system-ui, sans-serif;
     --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -31,245 +48,208 @@
     --bg: #0A1026; --surface: #111A38; --fg: #EEF0FB; --muted: #9AA3C8; --line: #25305A;
     --track: #1C2749; --amber: #FFB938; --pink: #FF5C86; color-scheme: dark;
   }
+  :root[data-theme="light"] { color-scheme: light; }
 
   * { box-sizing: border-box; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
   body {
     background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 16px; line-height: 1.55;
     padding-left: max(16px, env(safe-area-inset-left, 0px));
     padding-right: max(16px, env(safe-area-inset-right, 0px));
     padding-block: 20px 64px;
   }
-  .wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 72px; }
   h1, h2 { font-family: var(--display); margin: 0; text-wrap: balance; }
   h2 { font-size: 1.45rem; font-weight: 700; letter-spacing: -.01em; font-stretch: 90%; }
   p { margin: 0; }
   button, input { font: inherit; color: inherit; }
   :focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; border-radius: 6px; }
 
-  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  .brand { font-family: var(--display); font-weight: 700; font-size: 1.05rem; font-stretch: 85%; }
-  .src { color: var(--muted); font-size: .9rem; }
+  /* view switch */
+  html:not(.is-widget) #widget { display: none; }
+  html.is-widget #maker { display: none; }
 
-  .hero { display: flex; flex-direction: column; gap: 28px; }
-  .headrow { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
-  .titles { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  .range { color: var(--muted); }
-  h1 {
-    font-size: clamp(2.8rem, 8.4vw, 6rem); font-weight: 800; font-stretch: 76%;
-    line-height: .92; letter-spacing: -.025em; overflow-wrap: anywhere;
-  }
-  .seg { display: inline-flex; border: 1.5px solid var(--fg); border-radius: 12px; overflow: hidden; }
-  .seg button { background: transparent; border: 0; padding: 10px 18px; cursor: pointer; font-weight: 600; }
-  .seg button:focus-visible { outline-offset: -4px; }
-  .seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
-
-  .panel {
-    position: relative; border: 1px solid var(--line); background: var(--surface); border-radius: 24px;
-    padding: clamp(18px, 4vw, 40px); display: flex; flex-direction: column; gap: 28px;
-  }
-  .live { position: absolute; top: 18px; right: 20px; width: 10px; height: 10px; border-radius: 50%; background: var(--pink); animation: blink 1s steps(1, end) infinite; }
-  .readout { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: clamp(8px, 2.2vw, 28px); }
-  .cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; border-top: 4px solid var(--fg); padding-top: 14px; }
+  /* ---------- timer (used in the embed view) ---------- */
+  html.is-widget, html.is-widget body { background: transparent; }
+  html.is-widget body { padding: 6px 10px; }
+  #widget { display: flex; flex-direction: column; gap: 16px; }
+  .w-title { font-size: clamp(1.4rem, 5.2vw, 2.4rem); font-weight: 800; font-stretch: 78%; line-height: 1; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  .readout { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: clamp(8px, 2.2vw, 24px); }
+  .cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; border-top: 4px solid var(--fg); padding-top: 12px; }
   .cell.sec { border-top-color: var(--pink); }
   .num {
     font-family: var(--display); font-weight: 700; font-stretch: 80%;
-    font-size: clamp(2rem, 9.6vw, 7.2rem); line-height: 1; letter-spacing: -.02em;
+    font-size: clamp(1.8rem, 9vw, 4.6rem); line-height: 1; letter-spacing: -.02em;
     font-variant-numeric: tabular-nums; display: inline-block;
   }
   .cell.sec .num { color: var(--pink); }
   .num.flip { animation: roll .5s cubic-bezier(.2, .8, .2, 1); }
-  .unit { color: var(--muted); font-size: clamp(.8rem, 1.6vw, 1rem); }
-  .bar { height: 10px; border-radius: 999px; background: var(--track); overflow: hidden; }
+  .unit { color: var(--muted); font-size: clamp(.78rem, 1.8vw, .95rem); }
+  .bar { height: 8px; border-radius: 999px; background: var(--track); overflow: hidden; }
   .bar span { display: block; height: 100%; width: 100%; background: var(--amber); transform-origin: left; transform: scaleX(0); border-radius: 999px; }
-  .panel-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-  .status { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .status.done { color: var(--amber); font-family: var(--display); font-weight: 800; font-stretch: 80%; font-size: clamp(1.8rem, 5vw, 2.8rem); line-height: 1.1; }
-  .btn { border: 1.5px solid var(--fg); background: transparent; border-radius: 10px; padding: 10px 18px; cursor: pointer; font-weight: 600; }
-  .btn:hover { background: var(--fg); color: var(--bg); }
-  .btn.primary { background: var(--fg); color: var(--bg); }
-  .btn.primary:hover { background: transparent; color: var(--fg); }
-
-  .section-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
-  .section-head p { color: var(--muted); max-width: 60ch; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 14px; }
-  .card { border: 1px solid var(--line); background: var(--surface); border-radius: 16px; display: flex; flex-direction: column; min-width: 0; }
-  .card.on { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber); }
-  .pick { display: flex; flex-direction: column; gap: 10px; text-align: left; width: 100%; background: none; border: 0; padding: 16px 16px 8px; cursor: pointer; border-radius: 16px; }
-  .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .nm { font-family: var(--display); font-weight: 700; font-size: 1.2rem; font-stretch: 88%; overflow-wrap: anywhere; }
-  .mt { color: var(--muted); font-size: .85rem; }
-  .lf { font-family: var(--display); font-weight: 700; font-stretch: 85%; font-size: 1.5rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
-  .mbar { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; }
-  .mbar span { display: block; height: 100%; width: 100%; background: var(--amber); transform-origin: left; transform: scaleX(0); border-radius: 999px; }
-  .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 16px 12px; min-height: 36px; }
-  .tag { font-size: .8rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; }
-  .link { background: none; border: 0; color: var(--pink); cursor: pointer; font-size: .9rem; text-decoration: underline; padding: 4px; }
-
-  .how { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 40px; align-items: start; }
-  .steps { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 10px; }
-  .steps li::marker { font-family: var(--display); font-weight: 700; color: var(--amber); }
-  .fine { color: var(--muted); font-size: .9rem; margin-top: 14px; max-width: 56ch; }
-  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-  table { width: 100%; border-collapse: collapse; font-size: .95rem; min-width: 460px; }
-  caption { text-align: left; padding: 12px 14px; font-weight: 600; border-bottom: 1px solid var(--line); }
-  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); }
-  th { color: var(--muted); font-weight: 500; font-size: .88rem; }
-  tr:last-child td { border-bottom: 0; }
-  .box { display: inline-block; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--fg); position: relative; vertical-align: middle; }
-  .box.on { background: var(--fg); }
-  .box.on::after { content: ""; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-
-  form { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto; gap: 14px; align-items: end; }
-  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .field label { font-weight: 600; font-size: .92rem; }
-  input { background: var(--surface); border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; min-width: 0; }
-  input:focus-visible { border-color: var(--amber); }
-  .err { color: var(--pink); margin-top: 12px; font-weight: 500; }
-
+  .status { color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1.5em; }
+  .status.done { color: var(--amber); font-family: var(--display); font-weight: 800; font-stretch: 80%; font-size: clamp(1.6rem, 5vw, 2.6rem); line-height: 1.1; }
   #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
 
+  /* ---------- link maker ---------- */
+  .maker { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .brand { font-family: var(--display); font-weight: 700; font-size: 1.05rem; font-stretch: 85%; }
+  .src { color: var(--muted); font-size: .9rem; }
+  .intro { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+  .intro h1 { font-size: clamp(2.6rem, 7.4vw, 5.2rem); font-weight: 800; font-stretch: 76%; line-height: .94; letter-spacing: -.025em; }
+  .intro p { color: var(--muted); font-size: 1.1rem; max-width: 56ch; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 32px; align-items: start; }
+  .form { display: flex; flex-direction: column; gap: 20px; border: 1px solid var(--line); background: var(--surface); border-radius: 20px; padding: clamp(18px, 3vw, 28px); min-width: 0; }
+  .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .field label, .field .lbl { font-weight: 600; font-size: .92rem; }
+  .hint { color: var(--muted); font-size: .85rem; }
+  input[type="text"], input[type="date"] { background: var(--bg); border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; min-width: 0; }
+  input:focus-visible { border-color: var(--amber); }
+  .seg { display: inline-flex; border: 1.5px solid var(--fg); border-radius: 12px; overflow: hidden; align-self: flex-start; max-width: 100%; }
+  .seg button { background: transparent; border: 0; padding: 9px 16px; cursor: pointer; font-weight: 600; }
+  .seg button:focus-visible { outline-offset: -4px; }
+  .seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+  .err { color: var(--pink); font-weight: 500; min-height: 1.4em; }
+  .preview { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .previewhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .previewhead .lbl { font-weight: 600; font-size: .92rem; }
+  .stage { border: 1px solid var(--line); border-radius: 20px; overflow: hidden; background: #FFFFFF; }
+  .stage.dark { background: #191919; }
+  .stage iframe { display: block; width: 100%; height: 340px; border: 0; background: transparent; }
+  .btn { border: 1.5px solid var(--fg); background: transparent; border-radius: 10px; padding: 10px 18px; cursor: pointer; font-weight: 600; }
+  .btn:hover:not(:disabled) { background: var(--fg); color: var(--bg); }
+  .btn.primary { background: var(--fg); color: var(--bg); }
+  .btn.primary:hover:not(:disabled) { background: transparent; color: var(--fg); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.small { align-self: flex-start; }
+  .linkbox { display: flex; flex-direction: column; gap: 10px; }
+  .linkrow { display: flex; gap: 10px; flex-wrap: wrap; }
+  .linkrow input { flex: 1 1 320px; font-size: .9rem; }
+  .note { color: var(--muted); min-height: 1.4em; }
+  .steps { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 10px; max-width: 64ch; }
+  .steps li::marker { font-family: var(--display); font-weight: 700; color: var(--amber); }
+  .fine { color: var(--muted); font-size: .9rem; margin-top: 14px; max-width: 64ch; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; background: var(--track); padding: 1px 6px; border-radius: 6px; }
+
   @keyframes roll { from { transform: translateY(-.22em); opacity: .25; } }
-  @keyframes blink { 50% { opacity: .15; } }
-
   @media (max-width: 860px) {
-    .how { grid-template-columns: minmax(0, 1fr); gap: 32px; }
-    form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .field.wide { grid-column: 1 / -1; }
-    form .btn { grid-column: 1 / -1; }
-    .wrap { gap: 56px; }
+    .grid2 { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+    .maker { gap: 44px; }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .num.flip, .live { animation: none; }
+  @media (max-width: 480px) {
+    .row2 { grid-template-columns: minmax(0, 1fr); }
   }
+  @media (prefers-reduced-motion: reduce) { .num.flip { animation: none; } }
 </style>
-
-<style>html{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}.widget .top,.widget main>section:not(.hero){display:none}.widget body{padding-block:12px}.widget .wrap{gap:0}</style>
-<script>if(/[?&]widget/.test(location.search))document.documentElement.classList.add("widget");</script>
 </head>
 <body>
-<div class="wrap">
+
+<!-- Embed view: only the timer, transparent background -->
+<main id="widget">
+  <h1 class="w-title" id="w-title"></h1>
+  <div class="readout" id="readout" role="timer" aria-label="Time left">
+    <div class="cell" id="c-M" hidden><span class="num" id="n-M">0</span><span class="unit" id="u-M">months</span></div>
+    <div class="cell"><span class="num" id="n-d">0</span><span class="unit" id="u-d">days</span></div>
+    <div class="cell"><span class="num" id="n-h">00</span><span class="unit">hours</span></div>
+    <div class="cell"><span class="num" id="n-m">00</span><span class="unit">minutes</span></div>
+    <div class="cell sec"><span class="num" id="n-s">00</span><span class="unit">seconds</span></div>
+  </div>
+  <div class="bar" id="barwrap" aria-hidden="true"><span id="barfill"></span></div>
+  <p class="status" id="status"></p>
+</main>
+
+<!-- Link maker view -->
+<div class="maker" id="maker">
   <header class="top">
     <span class="brand">Countdown clocks</span>
-    <span class="src">Source: Clock Test database in Notion</span>
+    <span class="src">One link per clock, made for Notion embeds</span>
   </header>
 
-  <main style="display:contents">
-    <section class="hero" aria-labelledby="title">
-      <div class="headrow">
-        <div class="titles">
-          <p class="range" id="range"></p>
-          <h1 id="title"></h1>
-        </div>
-        <div class="seg" role="group" aria-label="Show time left as">
-          <button type="button" id="m-days" aria-pressed="true">Days left</button>
-          <button type="button" id="m-months" aria-pressed="false">Months left</button>
-        </div>
-      </div>
+  <section class="intro">
+    <h1>Make a countdown clock for Notion</h1>
+    <p>Fill in the details, copy the link, then paste it into Notion with <code>/embed</code>. Each clock gets its own link and a transparent background.</p>
+  </section>
 
-      <div class="panel">
-        <span class="live" aria-hidden="true"></span>
-        <div class="readout" id="readout" role="timer" aria-label="Time left">
-          <div class="cell" id="c-M" hidden><span class="num" id="n-M">0</span><span class="unit" id="u-M">months</span></div>
-          <div class="cell"><span class="num" id="n-d">0</span><span class="unit" id="u-d">days</span></div>
-          <div class="cell"><span class="num" id="n-h">00</span><span class="unit">hours</span></div>
-          <div class="cell"><span class="num" id="n-m">00</span><span class="unit">minutes</span></div>
-          <div class="cell sec"><span class="num" id="n-s">00</span><span class="unit">seconds</span></div>
+  <section class="grid2" aria-label="Clock settings and preview">
+    <form class="form" id="m-form" novalidate>
+      <div class="field">
+        <label for="m-name">Name</label>
+        <input id="m-name" type="text" maxlength="60" autocomplete="off" placeholder="Summer holiday">
+      </div>
+      <div class="row2">
+        <div class="field"><label for="m-start">Start date</label><input id="m-start" type="date"></div>
+        <div class="field"><label for="m-end">End date</label><input id="m-end" type="date"></div>
+      </div>
+      <div class="field">
+        <span class="lbl" id="l-mode">Show time left as</span>
+        <div class="seg" id="seg-mode" role="group" aria-labelledby="l-mode">
+          <button type="button" data-v="days" aria-pressed="true">Days left</button>
+          <button type="button" data-v="months" aria-pressed="false">Months left</button>
         </div>
-        <div class="bar" aria-hidden="true"><span id="barfill"></span></div>
-        <div class="panel-foot">
-          <p class="status" id="status"></p>
-          <button class="btn" id="preview" type="button">Preview the finish</button>
+      </div>
+      <div class="field">
+        <span class="lbl" id="l-theme">Text colour</span>
+        <div class="seg" id="seg-theme" role="group" aria-labelledby="l-theme">
+          <button type="button" data-v="auto" aria-pressed="true">Auto</button>
+          <button type="button" data-v="light" aria-pressed="false">Dark text</button>
+          <button type="button" data-v="dark" aria-pressed="false">Light text</button>
+        </div>
+        <span class="hint">Choose Light text if your Notion page is dark.</span>
+      </div>
+      <p class="err" id="m-err" role="alert"></p>
+    </form>
+
+    <div class="preview">
+      <div class="previewhead">
+        <span class="lbl" id="l-bg">Preview on a page that is</span>
+        <div class="seg" id="seg-bg" role="group" aria-labelledby="l-bg">
+          <button type="button" data-v="light" aria-pressed="true">Light</button>
+          <button type="button" data-v="dark" aria-pressed="false">Dark</button>
         </div>
       </div>
-    </section>
+      <div class="stage" id="stage"><iframe id="m-frame" title="Live preview of the clock"></iframe></div>
+      <button class="btn small" id="m-finish" type="button">Preview the finish</button>
+    </div>
+  </section>
 
-    <section aria-labelledby="clocks-h">
-      <div class="section-head">
-        <h2 id="clocks-h">Your clocks</h2>
-        <p>Every row with the Clock box ticked gets its own timer. Select one to show it above. The Days left and Months left switch applies to all of them.</p>
-      </div>
-      <div class="cards" id="cards"></div>
-    </section>
+  <section class="linkbox" aria-labelledby="link-h">
+    <h2 id="link-h">Your link</h2>
+    <div class="linkrow">
+      <input id="m-link" type="text" readonly aria-label="Embed link" value="">
+      <button class="btn primary" id="m-copy" type="button">Copy link</button>
+    </div>
+    <p class="note" id="m-note" role="status"></p>
+  </section>
 
-    <section class="how" aria-labelledby="how-h">
-      <div>
-        <div class="section-head">
-          <h2 id="how-h">How a Notion row becomes a clock</h2>
-        </div>
-        <ol class="steps">
-          <li>In Notion, tick the Clock box on the row.</li>
-          <li>Copy the name, start date and end date.</li>
-          <li>Add them in the form below. The timer starts straight away.</li>
-        </ol>
-        <p class="fine">This page does not read Notion by itself yet. Automatic sync needs a hosted version of the page, which can be added next.</p>
-      </div>
-      <div class="tablewrap">
-        <table>
-          <caption>Clock Test</caption>
-          <thead><tr><th>Name</th><th>Clock</th><th>Start Date</th><th>End Date</th></tr></thead>
-          <tbody>
-            <tr><td>New Year 2027</td><td><span class="box on" role="img" aria-label="Ticked"></span></td><td>29 Nov 2026</td><td>1 Jan 2027</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section aria-labelledby="add-h">
-      <div class="section-head">
-        <h2 id="add-h">Add a clock</h2>
-        <p>Dates run from midnight at the start of each day, in your time zone.</p>
-      </div>
-      <form id="add-form" novalidate>
-        <div class="field wide"><label for="f-name">Name</label><input id="f-name" type="text" maxlength="60" autocomplete="off" placeholder="Summer holiday"></div>
-        <div class="field"><label for="f-start">Start date</label><input id="f-start" type="date"></div>
-        <div class="field"><label for="f-end">End date</label><input id="f-end" type="date"></div>
-        <button class="btn primary" type="submit">Add clock</button>
-      </form>
-      <p class="err" id="f-err" role="alert" hidden></p>
-      <p class="fine">Clocks you add stay in this browser only.</p>
-    </section>
-  </main>
+  <section aria-labelledby="how-h">
+    <h2 id="how-h" style="margin-bottom:16px">Add it to Notion</h2>
+    <ol class="steps">
+      <li>Copy the link above.</li>
+      <li>In your Notion page, type <code>/embed</code> and press Enter, then paste the link and choose Embed link.</li>
+      <li>Drag the corners of the block to make it taller or wider until the whole timer fits.</li>
+    </ol>
+    <p class="fine">If the clock shows a solid box in Notion, set the text colour to match your Notion page: Auto follows your device, Dark text suits light pages, and Light text suits dark pages. To change a clock's dates, make a new link and replace the embed. Dates run from midnight in the viewer's time zone.</p>
+  </section>
 </div>
+
 <canvas id="fx" aria-hidden="true"></canvas>
 
 <script>
 (function () {
   'use strict';
-  var DAY = 86400000;
-  var STORE = 'countdown-clocks-added', MODE_KEY = 'countdown-clocks-mode';
+  var DAY = 86400000, DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  var $ = function (id) { return document.getElementById(id); };
   var reduce = false;
   try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-
-  var BASE = [{ id: 'new-year-2027', name: 'New Year 2027', start: '2026-11-29', end: '2027-01-01', doneText: 'Happy New Year', tag: 'Notion row' }];
-  var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-  var $ = function (id) { return document.getElementById(id); };
+  var q = new URLSearchParams(location.search);
 
   function dayMs(s) { var p = String(s).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).getTime(); }
-  var added = [];
-  try {
-    var raw = JSON.parse(localStorage.getItem(STORE) || '[]');
-    if (Array.isArray(raw)) {
-      added = raw.filter(function (x) {
-        return x && typeof x.id === 'string' && typeof x.name === 'string' && DATE_RE.test(x.start) && DATE_RE.test(x.end) && dayMs(x.end) > dayMs(x.start);
-      });
-    }
-  } catch (e) { added = []; }
-  function save() { try { localStorage.setItem(STORE, JSON.stringify(added)); } catch (e) {} }
-
-  var mode = 'days';
-  try { if (localStorage.getItem(MODE_KEY) === 'months') mode = 'months'; } catch (e) {}
-  if (/[?&]mode=months/.test(location.search)) mode = 'months'; else if (/[?&]mode=days/.test(location.search)) mode = 'days';
-
-  function all() {
-    return BASE.concat(added.map(function (x) {
-      return { id: x.id, name: x.name, start: x.start, end: x.end, doneText: 'Countdown complete', tag: 'Added here' };
-    })).map(function (e) { e.startT = dayMs(e.start); e.endT = dayMs(e.end); return e; });
-  }
-  function fmt(ts, short) {
-    return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: short ? 'short' : 'long', year: 'numeric' });
-  }
   function pad(n) { return n < 10 ? '0' + n : String(n); }
   function plural(n, one, many) { return n === 1 ? one : many; }
+  function fmt(ts) { return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); }
   function parts(ms) {
     var s = Math.floor(ms / 1000);
     return { d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60 };
@@ -279,28 +259,17 @@
     var last = new Date(y, m + 1, 0).getDate();
     return new Date(y, m, Math.min(d.getDate(), last), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
   }
-  /* Time left, split into calendar months + days + clock time (months mode) or total days + clock time (days mode). */
+  /* Time left as total days (days mode) or calendar months plus days (months mode), with clock time. */
   function breakdown(now, endT, md) {
     var R = endT - now;
     if (R <= 0) return { M: 0, d: 0, h: 0, m: 0, s: 0 };
-    if (md === 'days') { var q = parts(R); return { M: 0, d: q.d, h: q.h, m: q.m, s: q.s }; }
+    if (md === 'days') { var p0 = parts(R); return { M: 0, d: p0.d, h: p0.h, m: p0.m, s: p0.s }; }
     var a = new Date(now), b = new Date(endT);
     var mo = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
     var anchor = addMonths(a, mo);
     if (anchor.getTime() > endT) { mo--; anchor = addMonths(a, mo); }
     var p = parts(endT - anchor.getTime());
     return { M: Math.max(0, mo), d: p.d, h: p.h, m: p.m, s: p.s };
-  }
-  function timeText(e, now) {
-    if (e.endT - now <= 0) return 'Finished';
-    var b = breakdown(now, e.endT, mode);
-    var t = '';
-    if (mode === 'months' && b.M > 0) t += b.M + plural(b.M, ' month ', ' months ');
-    t += b.d + plural(b.d, ' day ', ' days ') + pad(b.h) + ':' + pad(b.m) + ':' + pad(b.s);
-    return t;
-  }
-  function progress(e, now) {
-    return e.endT > e.startT ? Math.min(1, Math.max(0, (now - e.startT) / (e.endT - e.startT))) : 1;
   }
 
   /* ---------- fireworks ---------- */
@@ -315,7 +284,7 @@
   window.addEventListener('resize', sizeFx); sizeFx();
   function burst(x, y, hue) {
     for (var i = 0; i < 70; i++) {
-      var a = Math.random() * Math.PI * 2, v = 1.2 + Math.random() * 3.6;
+      var a = Math.random() * Math.PI * 2, v = 1.2 + Math.random() * 3.2;
       sparks.push({ x: x, y: y, px: x, py: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, hue: hue + Math.random() * 30 - 15 });
     }
   }
@@ -323,14 +292,14 @@
     fctx.clearRect(0, 0, fxW, fxH);
     if (t < fxUntil && t >= nextBurst) {
       var hues = [38, 340, 200, 150];
-      burst(fxW * (.12 + Math.random() * .76), fxH * (.12 + Math.random() * .4), hues[Math.floor(Math.random() * hues.length)]);
+      burst(fxW * (.15 + Math.random() * .7), fxH * (.15 + Math.random() * .45), hues[Math.floor(Math.random() * hues.length)]);
       nextBurst = t + 240 + Math.random() * 320;
     }
     fctx.lineCap = 'round'; fctx.lineWidth = 2.2;
     for (var i = sparks.length - 1; i >= 0; i--) {
       var s = sparks[i];
       s.px = s.x; s.py = s.y;
-      s.vx *= .985; s.vy = s.vy * .985 + .045;
+      s.vx *= .985; s.vy = s.vy * .985 + .04;
       s.x += s.vx; s.y += s.vy; s.life -= .013;
       if (s.life <= 0) { sparks.splice(i, 1); continue; }
       fctx.strokeStyle = 'hsla(' + s.hue + ',95%,56%,' + s.life + ')';
@@ -342,148 +311,138 @@
     if (!reduce) { fxUntil = performance.now() + 6500; nextBurst = 0; }
   }
 
-  /* ---------- hero ---------- */
-  var cellM = $('c-M'), nM = $('n-M'), nd = $('n-d'), nh = $('n-h'), nm = $('n-m'), ns = $('n-s');
-  var sel = BASE[0].id, heroKey = '', heroT0 = performance.now(), heroWasRunning = true, cards = [];
-
-  function current() {
-    var list = all();
-    for (var i = 0; i < list.length; i++) if (list[i].id === sel) return list[i];
-    sel = BASE[0].id; return list[0];
-  }
-  function setCell(node, text) {
-    if (node.textContent === text) return;
-    node.textContent = text;
-    if (reduce) return;
-    node.classList.remove('flip'); void node.offsetWidth; node.classList.add('flip');
-  }
-  function select(id) {
-    sel = id;
-    var e = current();
-    $('title').textContent = e.name;
-    $('range').textContent = fmt(e.startT) + ' to ' + fmt(e.endT);
-    heroT0 = performance.now(); heroKey = '';
-    heroWasRunning = e.endT > Date.now();
-    cards.forEach(function (c) {
-      var on = c.e.id === sel;
-      c.art.classList.toggle('on', on);
-      c.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-  }
-  function setMode(m) {
-    mode = m;
-    try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
-    $('m-days').setAttribute('aria-pressed', m === 'days' ? 'true' : 'false');
-    $('m-months').setAttribute('aria-pressed', m === 'months' ? 'true' : 'false');
-    cellM.hidden = m !== 'months';
-    $('readout').style.setProperty('--cols', m === 'months' ? '5' : '4');
-    heroKey = '';
-    cards.forEach(function (c) { c.sec = -2; });
-  }
-  function heroStep(now, t) {
-    var e = current();
-    var R = Math.max(0, e.endT - now);
-    var running = R > 0;
-    if (heroWasRunning && !running) celebrate();
-    heroWasRunning = running;
-    var key = mode + ':' + Math.floor(R / 1000);
-    if (key !== heroKey) {
-      heroKey = key;
-      var b = breakdown(now, e.endT, mode);
-      if (mode === 'months') { setCell(nM, String(b.M)); $('u-M').textContent = plural(b.M, 'month', 'months'); }
-      setCell(nd, String(b.d)); $('u-d').textContent = plural(b.d, 'day', 'days');
-      setCell(nh, pad(b.h)); setCell(nm, pad(b.m)); setCell(ns, pad(b.s));
+  /* ---------- embed view ---------- */
+  function startWidget() {
+    var hasDates = DATE_RE.test(q.get('start') || '') && DATE_RE.test(q.get('end') || '');
+    /* Older embeds use ?widget=1 with no dates and show the New Year 2027 clock. */
+    var cfg = hasDates
+      ? { name: (q.get('name') || '').slice(0, 60), start: q.get('start'), end: q.get('end'), done: (q.get('done') || 'Countdown complete').slice(0, 40) }
+      : { name: 'New Year 2027', start: '2026-11-29', end: '2027-01-01', done: 'Happy New Year' };
+    var mode = q.get('mode') === 'months' ? 'months' : 'days';
+    var startT = dayMs(cfg.start), endT = dayMs(cfg.end);
+    var title = $('w-title');
+    title.textContent = cfg.name; title.hidden = !cfg.name;
+    if (!(endT > startT)) {
+      $('readout').hidden = true; $('barwrap').hidden = true;
+      $('status').textContent = 'The end date must be after the start date. Make a new link on the main page.';
+      return;
     }
-    var p = progress(e, now);
-    var z = reduce ? 1 : 1 - Math.pow(1 - Math.min(1, (t - heroT0) / 1400), 3);
-    $('barfill').style.transform = 'scaleX(' + (p * z) + ')';
-    var st = $('status'), text, done = false;
-    if (R <= 0 || now < previewUntil) { text = e.doneText; done = true; }
-    else if (now < e.startT) { text = 'Starts on ' + fmt(e.startT) + '.'; }
-    else {
-      var total = Math.max(1, Math.round((e.endT - e.startT) / DAY));
-      var dayNo = Math.min(total, Math.floor((now - e.startT) / DAY) + 1);
-      text = 'Day ' + dayNo + ' of ' + total + '. ' + (p * 100).toFixed(1) + '% of the way.';
-    }
-    if (st.textContent !== text) st.textContent = text;
-    st.classList.toggle('done', done);
-  }
+    var cellM = $('c-M'), nM = $('n-M'), nd = $('n-d'), nh = $('n-h'), nm = $('n-m'), ns = $('n-s');
+    cellM.hidden = mode !== 'months';
+    $('readout').style.setProperty('--cols', mode === 'months' ? '5' : '4');
+    var t0 = performance.now(), key = '', wasRunning = endT > Date.now();
 
-  /* ---------- cards ---------- */
-  function renderCards() {
-    var host = $('cards'); host.innerHTML = ''; cards = [];
-    all().forEach(function (e) {
-      var art = document.createElement('article'); art.className = 'card';
-      var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'pick';
-      var txt = document.createElement('span'); txt.className = 'txt';
-      var nmEl = document.createElement('span'); nmEl.className = 'nm'; nmEl.textContent = e.name;
-      var mt = document.createElement('span'); mt.className = 'mt'; mt.textContent = fmt(e.startT, true) + ' to ' + fmt(e.endT, true);
-      txt.appendChild(nmEl); txt.appendChild(mt);
-      var lf = document.createElement('span'); lf.className = 'lf';
-      var bar = document.createElement('span'); bar.className = 'mbar';
-      var fill = document.createElement('span'); bar.appendChild(fill);
-      btn.appendChild(txt); btn.appendChild(lf); btn.appendChild(bar);
-      btn.addEventListener('click', function () { select(e.id); });
-      var foot = document.createElement('div'); foot.className = 'foot';
-      var tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = e.tag;
-      foot.appendChild(tag);
-      if (e.tag === 'Added here') {
-        var rm = document.createElement('button'); rm.type = 'button'; rm.className = 'link'; rm.textContent = 'Remove';
-        rm.setAttribute('aria-label', 'Remove ' + e.name);
-        rm.addEventListener('click', function () {
-          added = added.filter(function (x) { return x.id !== e.id; });
-          save(); if (sel === e.id) sel = BASE[0].id;
-          renderCards(); select(sel);
-        });
-        foot.appendChild(rm);
+    function setCell(node, text) {
+      if (node.textContent === text) return;
+      node.textContent = text;
+      if (reduce) return;
+      node.classList.remove('flip'); void node.offsetWidth; node.classList.add('flip');
+    }
+    function step(now, t) {
+      var R = Math.max(0, endT - now), running = R > 0;
+      if (wasRunning && !running) celebrate();
+      wasRunning = running;
+      var k = Math.floor(R / 1000);
+      if (k !== key) {
+        key = k;
+        var b = breakdown(now, endT, mode);
+        if (mode === 'months') { setCell(nM, String(b.M)); $('u-M').textContent = plural(b.M, 'month', 'months'); }
+        setCell(nd, String(b.d)); $('u-d').textContent = plural(b.d, 'day', 'days');
+        setCell(nh, pad(b.h)); setCell(nm, pad(b.m)); setCell(ns, pad(b.s));
       }
-      art.appendChild(btn); art.appendChild(foot); host.appendChild(art);
-      cards.push({ e: e, art: art, btn: btn, lf: lf, fill: fill, sec: -2 });
-    });
-  }
-
-  /* ---------- form and mode switch ---------- */
-  var err = $('f-err');
-  function showErr(msg) { err.textContent = msg; err.hidden = !msg; }
-  $('add-form').addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    var name = $('f-name').value.trim(), s = $('f-start').value, en = $('f-end').value;
-    if (!name) return showErr('Enter a name for the clock.');
-    if (!DATE_RE.test(s) || !DATE_RE.test(en)) return showErr('Choose both a start date and an end date.');
-    if (dayMs(en) <= dayMs(s)) return showErr('The end date must be after the start date.');
-    showErr('');
-    var id = 'c' + Date.now();
-    added.push({ id: id, name: name, start: s, end: en });
-    save(); renderCards(); select(id);
-    $('f-name').value = ''; $('f-end').value = '';
-    $('title').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
-  });
-  var today = new Date();
-  $('f-start').value = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
-  $('preview').addEventListener('click', celebrate);
-  $('m-days').addEventListener('click', function () { setMode('days'); });
-  $('m-months').addEventListener('click', function () { setMode('months'); });
-
-  /* ---------- loop ---------- */
-  function frame(t) {
-    var now = Date.now();
-    heroStep(now, t);
-    for (var i = 0; i < cards.length; i++) {
-      var c = cards[i];
-      var sec = Math.floor(Math.max(0, c.e.endT - now) / 1000);
-      if (sec !== c.sec) {
-        c.sec = sec;
-        c.lf.textContent = timeText(c.e, now);
-        c.fill.style.transform = 'scaleX(' + progress(c.e, now) + ')';
+      var p = Math.min(1, Math.max(0, (now - startT) / (endT - startT)));
+      var z = reduce ? 1 : 1 - Math.pow(1 - Math.min(1, (t - t0) / 1400), 3);
+      $('barfill').style.transform = 'scaleX(' + (p * z) + ')';
+      var st = $('status'), text, done = false;
+      if (R <= 0 || now < previewUntil) { text = cfg.done; done = true; }
+      else if (now < startT) { text = 'Starts on ' + fmt(startT) + '.'; }
+      else {
+        var total = Math.max(1, Math.round((endT - startT) / DAY));
+        var dayNo = Math.min(total, Math.floor((now - startT) / DAY) + 1);
+        text = 'Day ' + dayNo + ' of ' + total + '. ' + (p * 100).toFixed(1) + '% of the way.';
       }
+      if (st.textContent !== text) st.textContent = text;
+      st.classList.toggle('done', done);
     }
-    if (sparks.length || t < fxUntil) stepFx(t);
+    function frame(t) {
+      step(Date.now(), t);
+      if (sparks.length || t < fxUntil) stepFx(t);
+      requestAnimationFrame(frame);
+    }
+    if (q.has('celebrate')) setTimeout(celebrate, 700);
     requestAnimationFrame(frame);
   }
-  renderCards();
-  select(sel);
-  setMode(mode);
-  requestAnimationFrame(frame);
+
+  /* ---------- link maker ---------- */
+  function startMaker() {
+    var today = new Date();
+    var nextYear = today.getFullYear() + 1;
+    var st = {
+      name: 'New Year ' + nextYear,
+      start: today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate()),
+      end: nextYear + '-01-01',
+      mode: 'days', theme: 'auto', bg: 'light'
+    };
+    var base = location.href.split('#')[0].split('?')[0];
+    var nameIn = $('m-name'), startIn = $('m-start'), endIn = $('m-end');
+    var frame = $('m-frame'), stage = $('stage'), linkIn = $('m-link'), copyBtn = $('m-copy');
+    nameIn.value = st.name; startIn.value = st.start; endIn.value = st.end;
+
+    function params(extra) {
+      var p = new URLSearchParams();
+      if (st.name.trim()) p.set('name', st.name.trim());
+      p.set('start', st.start); p.set('end', st.end);
+      p.set('mode', st.mode); p.set('theme', st.theme);
+      if (extra) p.set(extra, String(Date.now()));
+      return p.toString();
+    }
+    function problem() {
+      if (!DATE_RE.test(st.start) || !DATE_RE.test(st.end)) return 'Choose both a start date and an end date.';
+      if (dayMs(st.end) <= dayMs(st.start)) return 'The end date must be after the start date.';
+      return '';
+    }
+    var timer = 0;
+    function render(extra) {
+      var msg = problem();
+      $('m-err').textContent = msg;
+      copyBtn.disabled = !!msg; $('m-finish').disabled = !!msg;
+      stage.classList.toggle('dark', st.bg === 'dark');
+      frame.style.colorScheme = st.theme === 'auto' ? 'light dark' : (st.theme === 'light' ? 'light' : 'dark');
+      if (msg) { linkIn.value = ''; return; }
+      linkIn.value = base + '?' + params();
+      clearTimeout(timer);
+      timer = setTimeout(function () { frame.src = '?' + params(extra); }, extra ? 0 : 250);
+    }
+    function wireSeg(id, key) {
+      var box = $(id);
+      box.addEventListener('click', function (ev) {
+        var b = ev.target.closest('button[data-v]');
+        if (!b) return;
+        st[key] = b.getAttribute('data-v');
+        box.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        $('m-note').textContent = '';
+        render();
+      });
+    }
+    wireSeg('seg-mode', 'mode'); wireSeg('seg-theme', 'theme'); wireSeg('seg-bg', 'bg');
+    nameIn.addEventListener('input', function () { st.name = nameIn.value; $('m-note').textContent = ''; render(); });
+    startIn.addEventListener('input', function () { st.start = startIn.value; $('m-note').textContent = ''; render(); });
+    endIn.addEventListener('input', function () { st.end = endIn.value; $('m-note').textContent = ''; render(); });
+    $('m-form').addEventListener('submit', function (ev) { ev.preventDefault(); });
+    $('m-finish').addEventListener('click', function () { render('celebrate'); });
+    linkIn.addEventListener('focus', function () { linkIn.select(); });
+    copyBtn.addEventListener('click', function () {
+      var note = $('m-note'), link = linkIn.value;
+      if (!link) return;
+      function fallback() { linkIn.focus(); linkIn.select(); note.textContent = 'Select the link and copy it with Ctrl+C or Cmd+C.'; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(function () { note.textContent = 'Link copied. Paste it into a Notion /embed block.'; }, fallback);
+      } else { fallback(); }
+    });
+    render();
+  }
+
+  if (document.documentElement.classList.contains('is-widget')) startWidget(); else startMaker();
 })();
 </script>
 </body>
